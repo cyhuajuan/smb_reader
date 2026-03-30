@@ -61,31 +61,38 @@ class _ReaderScreenState extends State<ReaderScreen> {
     // 更新当前 chunk 索引
     final notifier = context.read<ReadingNotifier>();
     final visibleTop = _scrollController.offset;
-    final chunkIndex = _estimateChunkIndex(visibleTop);
-    notifier.updateCurrentChunk(chunkIndex);
+    final estimatedIndex = _estimateChunkIndex(visibleTop, notifier.chunks.length);
+    notifier.updateCurrentChunk(estimatedIndex);
   }
 
-  int _estimateChunkIndex(double scrollOffset) {
-    final notifier = context.read<ReadingNotifier>();
-    if (notifier.chunks.isEmpty) return 0;
+  int _estimateChunkIndex(double scrollOffset, int totalChunks) {
+    if (totalChunks == 0) return 0;
 
-    // 估算每个 chunk 的平均高度
-    // 假设每个字符约 14 像素高（bodyLarge + 1.8 line height）
-    const avgCharHeight = 25.0;
-    final charsPerChunk = ReadingNotifier.chunkSize;
-    final avgChunkHeight = charsPerChunk * avgCharHeight;
+    // 使用滚动百分比来估算当前 chunk
+    if (!_scrollController.hasClients) return 0;
 
-    final estimatedIndex = (scrollOffset / avgChunkHeight).round();
-    return estimatedIndex.clamp(0, notifier.chunks.length - 1);
+    final maxScroll = _scrollController.position.maxScrollExtent;
+    if (maxScroll <= 0) return 0;
+
+    final progress = (scrollOffset / maxScroll).clamp(0.0, 1.0);
+    return ((totalChunks - 1) * progress).round().clamp(0, totalChunks - 1);
+  }
+
+  double _calculateScrollProgress() {
+    if (!_scrollController.hasClients) return 0.0;
+
+    final maxScroll = _scrollController.position.maxScrollExtent;
+    if (maxScroll <= 0) return 0.0;
+
+    final currentScroll = _scrollController.offset;
+    return (currentScroll / maxScroll).clamp(0.0, 1.0);
   }
 
   void _saveProgress() {
-    if (!_scrollController.hasClients) return;
-
-    final notifier = context.read<ReadingNotifier>();
+    final progress = _calculateScrollProgress();
     context.read<BookshelfNotifier>().updateReadingProgress(
           widget.bookId,
-          notifier.readingProgress,
+          progress,
         );
   }
 
@@ -146,7 +153,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
             children: [
               // 阅读进度条
               LinearProgressIndicator(
-                value: notifier.readingProgress,
+                value: _calculateScrollProgress(),
                 minHeight: 2,
               ),
               // 内容列表 - 虚拟化渲染
@@ -154,7 +161,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 child: ListView.builder(
                   controller: _scrollController,
                   itemCount: notifier.chunks.length,
-                  cacheExtent: 2, // 缓存前后各2个item
+                  cacheExtent: 2,
                   itemBuilder: (context, index) {
                     return Padding(
                       padding: const EdgeInsets.symmetric(
