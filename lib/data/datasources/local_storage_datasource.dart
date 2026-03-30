@@ -1,0 +1,30 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../domain/entities/server.dart';
+import '../../domain/services/storage_service.dart';
+
+/// 本地存储数据源，实现 StorageService 接口
+class LocalStorageDataSource implements StorageService {
+  static const String _serversKey = 'smb_servers';
+  final SharedPreferences _prefs;
+
+  LocalStorageDataSource(this._prefs);
+
+  @override
+  Future<List<Server>> loadServers() async {
+    final jsonString = _prefs.getString(_serversKey);
+    if (jsonString == null || jsonString.isEmpty) {
+      return [];
+    }
+    final List<dynamic> jsonList = jsonDecode(jsonString) as List<dynamic>;
+    return jsonList
+        .map((json) => Server.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<void> saveServers(List<Server> servers) async {
+    final jsonList = servers.map((s) => s.toJson()).toList();
+    await _prefs.setString(_serversKey, jsonEncode(jsonList));
+  }
+}
