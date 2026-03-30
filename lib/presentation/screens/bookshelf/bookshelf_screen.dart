@@ -93,7 +93,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> {
                 return BookCard(
                   book: book,
                   onTap: () => _onBookTap(book.id),
-                  onDelete: () => _onBookDelete(book.id, book.name),
+                  onLongPress: () => _onBookDelete(book.id, book.name),
                 );
               },
             ),

@@ -5,13 +5,13 @@ import '../../../../domain/entities/book.dart';
 class BookCard extends StatelessWidget {
   final Book book;
   final VoidCallback onTap;
-  final VoidCallback onDelete;
+  final VoidCallback onLongPress;
 
   const BookCard({
     super.key,
     required this.book,
     required this.onTap,
-    required this.onDelete,
+    required this.onLongPress,
   });
 
   @override
@@ -20,45 +20,37 @@ class BookCard extends StatelessWidget {
     final progress = book.readingProgress;
 
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      book.name,
-                      style: theme.textTheme.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: onDelete,
-                    tooltip: '从书架移除',
-                  ),
-                ],
+              Text(
+                book.name,
+                style: theme.textTheme.titleSmall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
+              const SizedBox(height: 2),
               Text(
                 book.serverName,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.outline,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               if (progress > 0) ...[
                 LinearProgressIndicator(
                   value: progress,
                   borderRadius: BorderRadius.circular(4),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
               ],
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
