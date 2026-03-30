@@ -52,7 +52,11 @@ class ReadingNotifier extends ChangeNotifier {
         (s) => s.id == book.serverId,
         orElse: () => throw Exception('服务器不存在'),
       );
-      _content = await _serverRepository.readFileContent(server, book.filePath);
+      _content = await _serverRepository.readFileContent(
+        server,
+        book.filePath,
+        encoding: book.encoding,
+      );
       _splitIntoChunks();
 
       // 恢复阅读进度

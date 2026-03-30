@@ -119,6 +119,21 @@ class BookshelfNotifier extends ChangeNotifier {
     }
   }
 
+  /// 更新小说编码
+  Future<void> updateBookEncoding(String id, String encoding) async {
+    try {
+      final index = _books.indexWhere((b) => b.id == id);
+      if (index != -1) {
+        _books[index] = _books[index].copyWith(encoding: encoding);
+        await _storageService.saveBooks(_books);
+        notifyListeners();
+      }
+    } catch (e) {
+      _error = '更新编码失败: $e';
+      notifyListeners();
+    }
+  }
+
   /// 获取指定小说
   Book? getBookById(String id) {
     return _books.cast<Book?>().firstWhere(

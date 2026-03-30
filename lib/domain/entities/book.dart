@@ -13,6 +13,7 @@ class Book {
   final DateTime createdAt;
   final DateTime? lastReadAt;
   final double readingProgress;
+  final String encoding;
 
   const Book({
     required this.id,
@@ -26,6 +27,7 @@ class Book {
     required this.createdAt,
     this.lastReadAt,
     this.readingProgress = 0.0,
+    this.encoding = 'utf-8',
   });
 
   Book copyWith({
@@ -40,6 +42,7 @@ class Book {
     DateTime? createdAt,
     DateTime? lastReadAt,
     double? readingProgress,
+    String? encoding,
   }) {
     return Book(
       id: id ?? this.id,
@@ -53,6 +56,7 @@ class Book {
       createdAt: createdAt ?? this.createdAt,
       lastReadAt: lastReadAt ?? this.lastReadAt,
       readingProgress: readingProgress ?? this.readingProgress,
+      encoding: encoding ?? this.encoding,
     );
   }
 
@@ -69,6 +73,7 @@ class Book {
       'createdAt': createdAt.toIso8601String(),
       'lastReadAt': lastReadAt?.toIso8601String(),
       'readingProgress': readingProgress,
+      'encoding': encoding,
     };
   }
 
@@ -86,7 +91,9 @@ class Book {
       lastReadAt: json['lastReadAt'] != null
           ? DateTime.parse(json['lastReadAt'] as String)
           : null,
-      readingProgress: (json['readingProgress'] as num?)?.toDouble() ?? 0.0,
+      readingProgress:
+          (json['readingProgress'] as num?)?.toDouble() ?? 0.0,
+      encoding: json['encoding'] as String? ?? 'utf-8',
     );
   }
 

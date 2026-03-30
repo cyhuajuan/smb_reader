@@ -57,6 +57,12 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
   }
 
+  Future<void> _reloadBook() async {
+    _hasRestoredPosition = true;
+    _scrollController.jumpTo(0);
+    await _loadBook();
+  }
+
   void _restoreScrollPosition(double progress) {
     if (!_scrollController.hasClients) return;
 
@@ -157,6 +163,55 @@ class _ReaderScreenState extends State<ReaderScreen>
           },
         ),
         centerTitle: true,
+        actions: [
+          Consumer<ReadingNotifier>(
+            builder: (context, notifier, _) {
+              final currentEncoding = notifier.book?.encoding ?? 'utf-8';
+              return PopupMenuButton<String>(
+                icon: const Icon(Icons.text_format),
+                tooltip: '选择编码',
+                onSelected: (encoding) async {
+                  if (notifier.book != null) {
+                    await context
+                        .read<BookshelfNotifier>()
+                        .updateBookEncoding(notifier.book!.id, encoding);
+                    if (context.mounted) {
+                      await _reloadBook();
+                    }
+                  }
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'utf-8',
+                    child: Row(
+                      children: [
+                        if (currentEncoding == 'utf-8')
+                          const Icon(Icons.check, size: 18)
+                        else
+                          const SizedBox(width: 18),
+                        const SizedBox(width: 8),
+                        const Text('UTF-8'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'gbk',
+                    child: Row(
+                      children: [
+                        if (currentEncoding == 'gbk')
+                          const Icon(Icons.check, size: 18)
+                        else
+                          const SizedBox(width: 18),
+                        const SizedBox(width: 8),
+                        const Text('GBK'),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
       ),
       body: Consumer<ReadingNotifier>(
         builder: (context, notifier, child) {

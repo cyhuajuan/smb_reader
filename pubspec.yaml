@@ -49,6 +49,9 @@ dependencies:
 
   # SMB connection
   smb_connect: ^0.0.9
+  fast_gbk: ^1.0.0
+
+  # GBK encoding support
 
 dev_dependencies:
   flutter_test:

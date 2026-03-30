@@ -1,8 +1,10 @@
-import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:smb_connect/smb_connect.dart' as smb;
+
 import '../../domain/entities/server.dart';
 import '../../domain/entities/smb_file.dart';
+import '../../domain/services/encoding_service.dart';
 import '../../domain/services/storage_service.dart';
 
 /// 服务器仓库接口
@@ -14,7 +16,13 @@ abstract class ServerRepository {
   Future<bool> testConnection(Server server);
   Future<List<SmbFile>> browseFiles(Server server, String path);
   Future<List<SmbFile>> listShares(Server server);
-  Future<String> readFileContent(Server server, String path);
+  Future<String> readFileContent(Server server, String path,
+      {String? encoding});
+  Future<(String, String)> readFileContentWithEncoding(
+    Server server,
+    String path, {
+    String? preferredEncoding,
+  });
 }
 
 /// SMB连接封装类
@@ -185,7 +193,8 @@ class ServerRepositoryImpl implements ServerRepository {
   }
 
   @override
-  Future<String> readFileContent(Server server, String path) async {
+  Future<String> readFileContent(Server server, String path,
+      {String? encoding}) async {
     final connection = _getConnection(server);
 
     try {
@@ -215,7 +224,64 @@ class ServerRepositoryImpl implements ServerRepository {
       await for (final chunk in stream) {
         chunks.addAll(chunk);
       }
-      return utf8.decode(Uint8List.fromList(chunks));
+      return EncodingService.decode(
+        Uint8List.fromList(chunks),
+        preferredEncoding: encoding,
+      );
+    } finally {
+      await connection.close();
+      _connectionCache.remove(_getCacheKey(server));
+    }
+  }
+
+  @override
+  Future<(String, String)> readFileContentWithEncoding(
+    Server server,
+    String path, {
+    String? preferredEncoding,
+  }) async {
+    final connection = _getConnection(server);
+
+    try {
+      final connect = await connection.connection;
+
+      String smbPath;
+      if (server.shareName.isEmpty) {
+        smbPath = path;
+      } else {
+        if (path.startsWith('/')) {
+          smbPath = path;
+        } else {
+          smbPath = '/${server.shareName}/$path'.replaceAll('//', '/');
+        }
+      }
+
+      final file = await connect.file(smbPath);
+
+      const maxFileSize = 10 * 1024 * 1024;
+      if (file.size > maxFileSize) {
+        throw Exception('文件过大，无法读取');
+      }
+
+      final stream = await connect.openRead(file);
+      final chunks = <int>[];
+      await for (final chunk in stream) {
+        chunks.addAll(chunk);
+      }
+
+      final bytes = Uint8List.fromList(chunks);
+
+      // 如果指定了编码偏好，先用该编码尝试
+      if (preferredEncoding != null && preferredEncoding != 'utf-8') {
+        final content = EncodingService.decode(bytes,
+            preferredEncoding: preferredEncoding);
+        return (content, preferredEncoding);
+      }
+
+      // 自动检测编码
+      final (content, detectedEncoding) =
+          EncodingService.decodeWithAutoDetect(bytes);
+      return (content, detectedEncoding);
     } finally {
       await connection.close();
       _connectionCache.remove(_getCacheKey(server));
