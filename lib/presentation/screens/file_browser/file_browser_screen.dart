@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../domain/entities/server.dart';
 import '../../notifiers/file_browser_notifier.dart';
+import '../../notifiers/bookshelf_notifier.dart';
 import 'widgets/file_list_tile.dart';
 
 /// 文件浏览器页面
@@ -160,9 +161,11 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
   }
 
   void _showFileInfo(BuildContext context, file) {
+    final isTxtFile = file.name.toLowerCase().endsWith('.txt');
+
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('文件信息'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -180,12 +183,40 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('关闭'),
           ),
+          if (isTxtFile)
+            FilledButton(
+              onPressed: () => _addToBookshelf(dialogContext, file),
+              child: const Text('添加到书架'),
+            ),
         ],
       ),
     );
+  }
+
+  Future<void> _addToBookshelf(BuildContext dialogContext, file) async {
+    Navigator.pop(dialogContext);
+
+    final bookshelfNotifier = context.read<BookshelfNotifier>();
+    final success = await bookshelfNotifier.addBook(
+      file: file,
+      server: widget.server,
+    );
+
+    if (!mounted) return;
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已添加到书架')),
+      );
+    } else {
+      final errorMessage = bookshelfNotifier.error ?? '添加失败';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(errorMessage)),
+      );
+    }
   }
 }
 

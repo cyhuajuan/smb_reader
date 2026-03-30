@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:smb_connect/smb_connect.dart' as smb;
 import '../../domain/entities/server.dart';
 import '../../domain/entities/smb_file.dart';
@@ -12,6 +14,7 @@ abstract class ServerRepository {
   Future<bool> testConnection(Server server);
   Future<List<SmbFile>> browseFiles(Server server, String path);
   Future<List<SmbFile>> listShares(Server server);
+  Future<String> readFileContent(Server server, String path);
 }
 
 /// SMB连接封装类
@@ -175,6 +178,44 @@ class ServerRepositoryImpl implements ServerRepository {
                     : null,
               ))
           .toList();
+    } finally {
+      await connection.close();
+      _connectionCache.remove(_getCacheKey(server));
+    }
+  }
+
+  @override
+  Future<String> readFileContent(Server server, String path) async {
+    final connection = _getConnection(server);
+
+    try {
+      final connect = await connection.connection;
+
+      String smbPath;
+      if (server.shareName.isEmpty) {
+        smbPath = path;
+      } else {
+        if (path.startsWith('/')) {
+          smbPath = path;
+        } else {
+          smbPath = '/${server.shareName}/$path'.replaceAll('//', '/');
+        }
+      }
+
+      final file = await connect.file(smbPath);
+
+      // 文件大小限制为 10MB，防止内存溢出
+      const maxFileSize = 10 * 1024 * 1024;
+      if (file.size > maxFileSize) {
+        throw Exception('文件过大，无法读取');
+      }
+
+      final stream = await connect.openRead(file);
+      final chunks = <int>[];
+      await for (final chunk in stream) {
+        chunks.addAll(chunk);
+      }
+      return utf8.decode(Uint8List.fromList(chunks));
     } finally {
       await connection.close();
       _connectionCache.remove(_getCacheKey(server));
