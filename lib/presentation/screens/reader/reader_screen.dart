@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../notifiers/bookshelf_notifier.dart';
 import '../../notifiers/reading_notifier.dart';
+import '../../notifiers/reader_settings_notifier.dart';
 import '../../notifiers/server_notifier.dart';
+import 'widgets/reader_settings_bottom_sheet.dart';
 
 /// 阅读页面 - 虚拟化长列表实现
 class ReaderScreen extends StatefulWidget {
@@ -60,12 +62,6 @@ class _ReaderScreenState extends State<ReaderScreen>
         });
       }
     }
-  }
-
-  Future<void> _reloadBook() async {
-    _hasRestoredPosition = true;
-    _scrollController.jumpTo(0);
-    await _loadBook();
   }
 
   void _restoreScrollPosition(double progress) {
@@ -140,6 +136,15 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
   }
 
+  /// 根据背景色获取文字颜色
+  Color _getTextColor(String backgroundColor) {
+    // 羊皮纸背景使用深棕色文字，其他使用深黑色文字
+    if (backgroundColor == 'parchment') {
+      return const Color(0xFF3E2723);
+    }
+    return Colors.black87;
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -160,132 +165,99 @@ class _ReaderScreenState extends State<ReaderScreen>
           Navigator.of(context).pop();
         }
       },
-      child: Scaffold(
-      appBar: AppBar(
-        title: Consumer<ReadingNotifier>(
-          builder: (context, notifier, _) {
-            return Text(notifier.book?.name ?? '阅读');
-          },
-        ),
-        centerTitle: true,
-        actions: [
-          Consumer<ReadingNotifier>(
-            builder: (context, notifier, _) {
-              final currentEncoding = notifier.book?.encoding ?? 'utf-8';
-              return PopupMenuButton<String>(
-                icon: const Icon(Icons.text_format),
-                tooltip: '选择编码',
-                onSelected: (encoding) async {
-                  if (notifier.book != null) {
-                    await context
-                        .read<BookshelfNotifier>()
-                        .updateBookEncoding(notifier.book!.id, encoding);
-                    if (context.mounted) {
-                      await _reloadBook();
-                    }
-                  }
-                },
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: 'utf-8',
-                    child: Row(
-                      children: [
-                        if (currentEncoding == 'utf-8')
-                          const Icon(Icons.check, size: 18)
-                        else
-                          const SizedBox(width: 18),
-                        const SizedBox(width: 8),
-                        const Text('UTF-8'),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'gbk',
-                    child: Row(
-                      children: [
-                        if (currentEncoding == 'gbk')
-                          const Icon(Icons.check, size: 18)
-                        else
-                          const SizedBox(width: 18),
-                        const SizedBox(width: 8),
-                        const Text('GBK'),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-      body: Consumer<ReadingNotifier>(
-        builder: (context, notifier, child) {
-          if (notifier.isLoading) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          if (notifier.error != null) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.error_outline,
-                    size: 64,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(notifier.error!),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: _loadBook,
-                    child: const Text('重试'),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          if (notifier.chunks.isEmpty) {
-            return const Center(
-              child: Text('小说内容为空'),
-            );
-          }
-
-          return Column(
-            children: [
-              // 阅读进度条
-              LinearProgressIndicator(
-                value: _calculateScrollProgress(),
-                minHeight: 2,
-              ),
-              // 内容列表 - 虚拟化渲染
-              Expanded(
-                child: ListView.builder(
-                  controller: _scrollController,
-                  itemCount: notifier.chunks.length,
-                  cacheExtent: 2,
-                  itemBuilder: (context, index) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      child: Text(
-                        notifier.chunks[index],
-                        style:
-                            Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                  height: 1.8,
-                                ),
-                      ),
-                    );
-                  },
+      child: Consumer2<ReadingNotifier, ReaderSettingsNotifier>(
+        builder: (context, readingNotifier, settingsNotifier, child) {
+          return Scaffold(
+            appBar: AppBar(
+              backgroundColor: settingsNotifier.backgroundColorValue,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              toolbarHeight: 40,
+              centerTitle: true,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.settings),
+                  tooltip: '阅读设置',
+                  onPressed: () => ReaderSettingsBottomSheet.show(context),
                 ),
-              ),
-            ],
+              ],
+            ),
+            backgroundColor: settingsNotifier.backgroundColorValue,
+            body: readingNotifier.isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : readingNotifier.error != null
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.error_outline,
+                              size: 64,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            const SizedBox(height: 16),
+                            Text(readingNotifier.error!),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: _loadBook,
+                              child: const Text('重试'),
+                            ),
+                          ],
+                        ),
+                      )
+                    : readingNotifier.chunks.isEmpty
+                        ? const Center(child: Text('小说内容为空'))
+                        : Column(
+                            children: [
+                              Expanded(
+                                child: ListView.builder(
+                                  controller: _scrollController,
+                                  itemCount: readingNotifier.chunks.length,
+                                  cacheExtent: 2,
+                                  itemBuilder: (context, index) {
+                                    return Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 8,
+                                      ),
+                                      child: Text(
+                                        readingNotifier.chunks[index],
+                                        style: TextStyle(
+                                          fontSize: settingsNotifier.fontSize,
+                                          height: 1.8,
+                                          color: _getTextColor(
+                                            settingsNotifier.backgroundColor,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              // 底部状态栏
+                              Container(
+                                height: 32,
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                color: settingsNotifier.backgroundColorValue,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      '${(_calculateScrollProgress() * 100).toInt()}%',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: _getTextColor(
+                                          settingsNotifier.backgroundColor,
+                                        ).withValues(alpha: 0.7),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
           );
         },
-      ),
       ),
     );
   }

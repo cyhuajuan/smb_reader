@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/entities/server.dart';
 import '../../domain/entities/book.dart';
+import '../../domain/entities/reader_settings.dart';
 import '../../domain/services/storage_service.dart';
 
 /// 本地存储数据源，实现 StorageService 接口
 class LocalStorageDataSource implements StorageService {
   static const String _serversKey = 'smb_servers';
   static const String _booksKey = 'novels';
+  static const String _readerSettingsKey = 'reader_settings';
   final SharedPreferences _prefs;
 
   LocalStorageDataSource(this._prefs);
@@ -46,5 +48,19 @@ class LocalStorageDataSource implements StorageService {
   Future<void> saveBooks(List<Book> books) async {
     final jsonList = books.map((b) => b.toJson()).toList();
     await _prefs.setString(_booksKey, jsonEncode(jsonList));
+  }
+
+  @override
+  Future<ReaderSettings> loadReaderSettings() async {
+    final jsonString = _prefs.getString(_readerSettingsKey);
+    if (jsonString == null || jsonString.isEmpty) {
+      return const ReaderSettings();
+    }
+    return ReaderSettings.fromJsonString(jsonString);
+  }
+
+  @override
+  Future<void> saveReaderSettings(ReaderSettings settings) async {
+    await _prefs.setString(_readerSettingsKey, settings.toJsonString());
   }
 }

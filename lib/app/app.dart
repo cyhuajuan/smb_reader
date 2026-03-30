@@ -7,6 +7,7 @@ import '../presentation/notifiers/file_browser_notifier.dart';
 import '../presentation/notifiers/server_notifier.dart';
 import '../presentation/notifiers/bookshelf_notifier.dart';
 import '../presentation/notifiers/reading_notifier.dart';
+import '../presentation/notifiers/reader_settings_notifier.dart';
 import 'router.dart';
 
 /// 主应用入口
@@ -35,6 +36,10 @@ class App extends StatelessWidget {
         ),
         ChangeNotifierProvider(
           create: (_) => ReadingNotifier(serverRepository),
+        ),
+        ChangeNotifierProvider(
+          create: (_) =>
+              ReaderSettingsNotifier(localStorageDataSource)..loadSettings(),
         ),
       ],
       child: MaterialApp.router(
