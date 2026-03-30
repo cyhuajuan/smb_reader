@@ -51,6 +51,11 @@ class SmbConnection {
     return _connect!;
   }
 
+  /// 确保连接已建立，如果连接失败会抛出异常
+  Future<smb.SmbConnect> ensureConnected() async {
+    return connection;
+  }
+
   Future<void> close() async {
     await _connect?.close();
     _connect = null;
@@ -198,7 +203,8 @@ class ServerRepositoryImpl implements ServerRepository {
     final connection = _getConnection(server);
 
     try {
-      final connect = await connection.connection;
+      // 先确保连接已建立，如果连接失败会在这里抛出
+      final connect = await connection.ensureConnected();
 
       String smbPath;
       if (server.shareName.isEmpty) {

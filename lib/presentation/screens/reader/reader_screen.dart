@@ -43,6 +43,11 @@ class _ReaderScreenState extends State<ReaderScreen>
     final serverNotifier = context.read<ServerNotifier>();
     final readingNotifier = context.read<ReadingNotifier>();
 
+    // 如果服务器列表为空（还在加载中），先等待加载完成
+    if (serverNotifier.servers.isEmpty) {
+      await serverNotifier.loadServers();
+    }
+
     final book = bookshelfNotifier.getBookById(widget.bookId);
     if (book != null) {
       await readingNotifier.loadBook(book, serverNotifier.servers);
