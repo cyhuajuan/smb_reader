@@ -14,17 +14,28 @@ class ReaderScreen extends StatefulWidget {
   State<ReaderScreen> createState() => _ReaderScreenState();
 }
 
-class _ReaderScreenState extends State<ReaderScreen> {
+class _ReaderScreenState extends State<ReaderScreen>
+    with WidgetsBindingObserver {
   final ScrollController _scrollController = ScrollController();
   bool _hasRestoredPosition = false;
+  bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadBook();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _saveProgress();
+    }
   }
 
   Future<void> _loadBook() async {
@@ -36,10 +47,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (book != null) {
       await readingNotifier.loadBook(book, serverNotifier.servers);
 
-      // 恢复滚动位置
+      // 恢复滚动位置 - 需要等待 rebuild 完成，ListView 构建完成后才能恢复
       if (!_hasRestoredPosition && book.readingProgress > 0) {
         _hasRestoredPosition = true;
-        _restoreScrollPosition(book.readingProgress);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _restoreScrollPosition(book.readingProgress);
+        });
       }
     }
   }
@@ -47,12 +60,25 @@ class _ReaderScreenState extends State<ReaderScreen> {
   void _restoreScrollPosition(double progress) {
     if (!_scrollController.hasClients) return;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        final maxScroll = _scrollController.position.maxScrollExtent;
+    // 使用 Timer 轮询重试，带有最大重试次数
+    int attempts = 0;
+    const maxAttempts = 10;
+
+    void tryRestore() {
+      if (!mounted || !_scrollController.hasClients) return;
+      if (attempts >= maxAttempts) return;
+
+      attempts++;
+      final maxScroll = _scrollController.position.maxScrollExtent;
+
+      if (maxScroll > 0) {
         _scrollController.jumpTo(maxScroll * progress);
+      } else {
+        Future.delayed(const Duration(milliseconds: 50), tryRestore);
       }
-    });
+    }
+
+    tryRestore();
   }
 
   void _onScroll() {
@@ -88,16 +114,24 @@ class _ReaderScreenState extends State<ReaderScreen> {
     return (currentScroll / maxScroll).clamp(0.0, 1.0);
   }
 
-  void _saveProgress() {
-    final progress = _calculateScrollProgress();
-    context.read<BookshelfNotifier>().updateReadingProgress(
-          widget.bookId,
-          progress,
-        );
+  Future<void> _saveProgress() async {
+    if (_isSaving) return;
+    _isSaving = true;
+
+    try {
+      final progress = _calculateScrollProgress();
+      await context.read<BookshelfNotifier>().updateReadingProgress(
+            widget.bookId,
+            progress,
+          );
+    } finally {
+      _isSaving = false;
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _saveProgress();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -106,7 +140,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        await _saveProgress();
+        if (context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Consumer<ReadingNotifier>(
           builder: (context, notifier, _) {
@@ -182,6 +225,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
             ],
           );
         },
+      ),
       ),
     );
   }
