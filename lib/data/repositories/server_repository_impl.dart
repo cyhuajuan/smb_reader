@@ -1,4 +1,4 @@
-import 'dart:math';
+import 'package:smb_connect/smb_connect.dart' as smb;
 import '../../domain/entities/server.dart';
 import '../../domain/entities/smb_file.dart';
 import '../../domain/services/storage_service.dart';
@@ -11,14 +11,61 @@ abstract class ServerRepository {
   Future<void> deleteServer(String id);
   Future<bool> testConnection(Server server);
   Future<List<SmbFile>> browseFiles(Server server, String path);
+  Future<List<SmbFile>> listShares(Server server);
+}
+
+/// SMB连接封装类
+class SmbConnection {
+  final String host;
+  final String username;
+  final String? password;
+  final String? shareName;
+  smb.SmbConnect? _connect;
+
+  SmbConnection({
+    required this.host,
+    required this.username,
+    this.password,
+    this.shareName,
+  });
+
+  Future<smb.SmbConnect> get connection async {
+    if (_connect != null) return _connect!;
+    _connect = await smb.SmbConnect.connectAuth(
+      host: host,
+      domain: '',
+      username: username,
+      password: password ?? '',
+    );
+    return _connect!;
+  }
+
+  Future<void> close() async {
+    await _connect?.close();
+    _connect = null;
+  }
 }
 
 /// 服务器仓库实现
 class ServerRepositoryImpl implements ServerRepository {
   final StorageService _storageService;
-  final Random _random = Random();
+  final Map<String, SmbConnection> _connectionCache = {};
 
   ServerRepositoryImpl(this._storageService);
+
+  String _getCacheKey(Server server) => server.id;
+
+  SmbConnection _getConnection(Server server) {
+    return _connectionCache.putIfAbsent(
+      _getCacheKey(server),
+      () => SmbConnection(
+        host: server.host,
+        username: server.username,
+        password: server.password,
+        shareName: server.shareName.isEmpty ? null : server.shareName,
+      ),
+    );
+  }
 
   @override
   Future<List<Server>> getServers() async {
@@ -40,6 +87,7 @@ class ServerRepositoryImpl implements ServerRepository {
       servers[index] = server;
       await _storageService.saveServers(servers);
     }
+    await _connectionCache.remove(_getCacheKey(server))?.close();
   }
 
   @override
@@ -47,68 +95,89 @@ class ServerRepositoryImpl implements ServerRepository {
     final servers = await _storageService.loadServers();
     servers.removeWhere((s) => s.id == id);
     await _storageService.saveServers(servers);
+    final connection = _connectionCache.remove(id);
+    await connection?.close();
   }
 
   @override
   Future<bool> testConnection(Server server) async {
-    // 模拟2-3秒的连接测试
-    await Future.delayed(Duration(seconds: 2 + _random.nextInt(2)));
-    // 模拟90%成功率
-    return _random.nextDouble() < 0.9;
+    SmbConnection? connection;
+    try {
+      connection = _getConnection(server);
+      final connect = await connection.connection;
+      await connect.listShares();
+      return true;
+    } catch (e) {
+      return false;
+    } finally {
+      await connection?.close();
+      _connectionCache.remove(_getCacheKey(server));
+    }
+  }
+
+  @override
+  Future<List<SmbFile>> listShares(Server server) async {
+    final connection = _getConnection(server);
+    try {
+      final connect = await connection.connection;
+      final shares = await connect.listShares();
+      return shares
+          .map((share) => SmbFile(
+                name: share.name,
+                path: share.path,
+                type: SmbFileType.directory,
+                modifiedTime: null,
+              ))
+          .toList();
+    } finally {
+      await connection.close();
+      _connectionCache.remove(_getCacheKey(server));
+    }
   }
 
   @override
   Future<List<SmbFile>> browseFiles(Server server, String path) async {
-    // 模拟网络延迟
-    await Future.delayed(const Duration(milliseconds: 500));
+    final connection = _getConnection(server);
 
-    // 返回模拟文件数据
-    return _generateMockFiles(server, path);
-  }
+    // 如果没有共享名称，且路径是根目录，显示共享列表
+    if (server.shareName.isEmpty && (path.isEmpty || path == '/')) {
+      return listShares(server);
+    }
 
-  List<SmbFile> _generateMockFiles(Server server, String path) {
-    final currentPath = path.isEmpty ? '/' : path;
+    try {
+      final connect = await connection.connection;
 
-    return [
-      SmbFile(
-        name: 'Documents',
-        path: '$currentPath/Documents',
-        type: SmbFileType.directory,
-        modifiedTime: DateTime.now().subtract(const Duration(days: 1)),
-      ),
-      SmbFile(
-        name: 'Pictures',
-        path: '$currentPath/Pictures',
-        type: SmbFileType.directory,
-        modifiedTime: DateTime.now().subtract(const Duration(days: 2)),
-      ),
-      SmbFile(
-        name: 'Videos',
-        path: '$currentPath/Videos',
-        type: SmbFileType.directory,
-        modifiedTime: DateTime.now().subtract(const Duration(days: 3)),
-      ),
-      SmbFile(
-        name: 'readme.txt',
-        path: '$currentPath/readme.txt',
-        type: SmbFileType.file,
-        size: 1024,
-        modifiedTime: DateTime.now().subtract(const Duration(days: 5)),
-      ),
-      SmbFile(
-        name: 'report.pdf',
-        path: '$currentPath/report.pdf',
-        type: SmbFileType.file,
-        size: 1024 * 512,
-        modifiedTime: DateTime.now().subtract(const Duration(days: 10)),
-      ),
-      SmbFile(
-        name: 'photo.jpg',
-        path: '$currentPath/photo.jpg',
-        type: SmbFileType.file,
-        size: 1024 * 1024 * 2,
-        modifiedTime: DateTime.now().subtract(const Duration(days: 7)),
-      ),
-    ];
+      // 构建SMB路径
+      String smbPath;
+      if (server.shareName.isEmpty) {
+        smbPath = path;
+      } else {
+        if (path.startsWith('/')) {
+          smbPath = path;
+        } else {
+          smbPath = '/${server.shareName}/$path'.replaceAll('//', '/');
+        }
+      }
+
+      final folder = await connect.file(smbPath);
+      final files = await connect.listFiles(folder);
+
+      return files
+          .map((file) => SmbFile(
+                name: file.name,
+                path: file.path,
+                type: file.isDirectory()
+                    ? SmbFileType.directory
+                    : SmbFileType.file,
+                size: file.size,
+                modifiedTime: file.lastModified > 0
+                    ? DateTime.fromMillisecondsSinceEpoch(file.lastModified)
+                    : null,
+              ))
+          .toList();
+    } finally {
+      await connection.close();
+      _connectionCache.remove(_getCacheKey(server));
+    }
   }
 }
