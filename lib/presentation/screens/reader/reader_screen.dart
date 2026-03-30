@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../domain/entities/reader_settings.dart';
 import '../../notifiers/bookshelf_notifier.dart';
 import '../../notifiers/reading_notifier.dart';
 import '../../notifiers/reader_settings_notifier.dart';
@@ -138,11 +139,14 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   /// 根据背景色获取文字颜色
   Color _getTextColor(String backgroundColor) {
-    // 羊皮纸背景使用深棕色文字，其他使用深黑色文字
-    if (backgroundColor == 'parchment') {
-      return const Color(0xFF3E2723);
-    }
-    return Colors.black87;
+    final colorInt = ReaderSettings.backgroundTextColorValues[backgroundColor];
+    return colorInt != null ? Color(colorInt) : Colors.black87;
+  }
+
+  /// 根据背景色获取图标颜色（比文字颜色稍暗）
+  Color _getIconColor(String backgroundColor) {
+    final colorInt = ReaderSettings.backgroundIconColorValues[backgroundColor];
+    return colorInt != null ? Color(colorInt) : Colors.grey[600]!;
   }
 
   @override
@@ -167,6 +171,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       },
       child: Consumer2<ReadingNotifier, ReaderSettingsNotifier>(
         builder: (context, readingNotifier, settingsNotifier, child) {
+          final iconColor = _getIconColor(settingsNotifier.backgroundColor);
           return Scaffold(
             appBar: AppBar(
               backgroundColor: settingsNotifier.backgroundColorValue,
@@ -174,6 +179,17 @@ class _ReaderScreenState extends State<ReaderScreen>
               scrolledUnderElevation: 0,
               toolbarHeight: 40,
               centerTitle: true,
+              iconTheme: IconThemeData(color: iconColor),
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back),
+                tooltip: '返回',
+                onPressed: () async {
+                  await _saveProgress();
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                  }
+                },
+              ),
               actions: [
                 IconButton(
                   icon: const Icon(Icons.settings),
@@ -246,9 +262,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                                       '${(_calculateScrollProgress() * 100).toInt()}%',
                                       style: TextStyle(
                                         fontSize: 12,
-                                        color: _getTextColor(
-                                          settingsNotifier.backgroundColor,
-                                        ).withValues(alpha: 0.7),
+                                        color: iconColor,
                                       ),
                                     ),
                                   ],

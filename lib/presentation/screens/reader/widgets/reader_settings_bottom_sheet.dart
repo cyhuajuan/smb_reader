@@ -170,7 +170,7 @@ class _BackgroundColorSetting extends StatelessWidget {
                 final colorValue = Color(
                   ReaderSettings.backgroundColorValues[color] ?? 0xFFFFFFFF,
                 );
-                final label = color == 'white' ? '经典白色' : '羊皮纸';
+                final label = ReaderSettings.backgroundColorLabels[color] ?? color;
 
                 return Padding(
                   padding: const EdgeInsets.only(right: 16),

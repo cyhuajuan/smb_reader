@@ -20,12 +20,34 @@ class ReaderSettings {
   static const double fontSizeStep = 1.0;
 
   /// 支持的背景色
-  static const List<String> supportedBackgroundColors = ['white', 'parchment'];
+  static const List<String> supportedBackgroundColors = ['white', 'parchment', 'dark'];
 
   /// 背景色对应的颜色值
   static const Map<String, int> backgroundColorValues = {
     'white': 0xFFFFFFFF,
     'parchment': 0xFFF5E6C8,
+    'dark': 0xFF2D2D2D,
+  };
+
+  /// 背景色对应的文字颜色
+  static const Map<String, int> backgroundTextColorValues = {
+    'white': 0xFF121212, // black87
+    'parchment': 0xFF3E2723,
+    'dark': 0xFFE0E0E0,
+  };
+
+  /// 背景色对应的图标颜色（比文字颜色稍暗）
+  static const Map<String, int> backgroundIconColorValues = {
+    'white': 0xFF757575, // grey[600]
+    'parchment': 0xFF5D4037, // brown[600]
+    'dark': 0xFF9E9E9E, // grey[400]
+  };
+
+  /// 背景色对应的显示标签
+  static const Map<String, String> backgroundColorLabels = {
+    'white': '经典白色',
+    'parchment': '羊皮纸',
+    'dark': '夜间模式',
   };
 
   ReaderSettings copyWith({
