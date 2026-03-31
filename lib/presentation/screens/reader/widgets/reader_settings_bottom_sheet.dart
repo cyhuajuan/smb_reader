@@ -326,7 +326,10 @@ class _EncodingSettingState extends State<_EncodingSetting> {
       await bookshelfNotifier.updateBookEncoding(book.id, encoding);
 
       if (!mounted) return;
-      await readingNotifier.loadBook(book, serverNotifier.servers);
+      await readingNotifier.loadBook(
+        book.copyWith(encoding: encoding),
+        serverNotifier.servers,
+      );
     } finally {
       if (mounted) {
         setState(() => _isReloading = false);
